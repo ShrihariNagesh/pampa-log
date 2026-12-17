@@ -1,18 +1,23 @@
 #!/bin/bash
 # Stop hook (user settings, so it runs for every session): adds today's date to
-# days.txt and pushes it, once per day, but only when the hook's cwd is inside PAMPA.
+# days.txt and pushes it, once per day, when today was a PAMPA day: a file in the
+# handoff folder changed today, or (backup) the hook's cwd is inside PAMPA.
 # Silent and always exits 0; the git work runs in the background.
 
 pampa=/Users/shriharinagesh/Developer/PAMPA
-
-[ -t 0 ] && exit 0                                     # run by hand, no hook input
-cwd=$(/usr/bin/plutil -extract cwd raw -o - - 2>/dev/null) && [ -n "$cwd" ] || exit 0
-real=$(cd "$cwd" 2>/dev/null && /bin/pwd -P) && cwd=$real   # symlinks + on-disk letter case
-case "$cwd/" in "$pampa/"*) ;; *) exit 0 ;; esac       # PAMPA or below, not PAMPA_pf1 etc.
+handoff=$pampa/Docs/Handoff
 
 cd "$(dirname "$0")" 2>/dev/null || exit 0
 today=$(date +%F)
 grep -qxF "$today" days.txt 2>/dev/null && exit 0
+
+# Handoff file changed since local midnight? Stops at the first hit; .DS_Store etc. don't count.
+if [ -z "$(find "$handoff" -type f ! -name '.*' -newermt "$today" -print -quit 2>/dev/null)" ]; then
+  [ -t 0 ] && exit 0                                   # run by hand, no hook input
+  cwd=$(/usr/bin/plutil -extract cwd raw -o - - 2>/dev/null) && [ -n "$cwd" ] || exit 0
+  real=$(cd "$cwd" 2>/dev/null && /bin/pwd -P) && cwd=$real   # symlinks + on-disk letter case
+  case "$cwd/" in "$pampa/"*) ;; *) exit 0 ;; esac     # PAMPA or below, not PAMPA_pf1 etc.
+fi
 
 (
   lock=.git/log.lock
